@@ -1,0 +1,221 @@
+<svg width="600" height="600" xmlns="http://www.w3.org/2000/svg">
+  <rect width="600" height="600" fill="#0d1117"/>
+
+  <!-- Header -->
+  <circle cx="24" cy="24" r="6" fill="#3fb950" id="dot"/>
+  <text x="40" y="29" font-family="monospace" font-size="14" fill="#58a6ff" font-weight="bold" id="titleText" style="cursor:pointer">SHARED LIST</text>
+  <text x="576" y="29" font-family="monospace" font-size="11" fill="#484f58" text-anchor="end" id="statusText">connecting...</text>
+  <line x1="16" y1="44" x2="584" y2="44" stroke="#21262d"/>
+
+  <!-- Add button -->
+  <rect x="16" y="52" width="120" height="36" rx="8" fill="#238636" style="cursor:pointer" id="btnAdd"/>
+  <text x="76" y="76" font-family="monospace" font-size="14" fill="white" text-anchor="middle" style="pointer-events:none">+ Add item</text>
+
+  <!-- Rename button -->
+  <rect x="144" y="52" width="100" height="36" rx="8" fill="#161b22" stroke="#21262d" style="cursor:pointer" id="btnRename"/>
+  <text x="194" y="76" font-family="monospace" font-size="12" fill="#484f58" text-anchor="middle" style="pointer-events:none">rename</text>
+
+  <!-- Clear done button -->
+  <rect x="460" y="52" width="124" height="36" rx="8" fill="#161b22" stroke="#21262d" style="cursor:pointer" id="btnClear"/>
+  <text x="522" y="76" font-family="monospace" font-size="12" fill="#da3633" text-anchor="middle" style="pointer-events:none">clear done</text>
+
+  <!-- Count -->
+  <text x="300" y="76" font-family="monospace" font-size="11" fill="#484f58" text-anchor="middle" id="countText">0 items</text>
+
+  <!-- List area -->
+  <g id="listGroup"></g>
+
+  <!-- Footer -->
+  <text x="300" y="590" font-family="monospace" font-size="10" fill="#30363d" text-anchor="middle">share this file — everyone sees the same list</text>
+
+  <script type="application/ecmascript"><![CDATA[
+    var B='https://statevector-693279698669.us-central1.run.app';
+    var K='sv:shoplist:elan-2026-03-31-x7k2';
+    var H='cc1e60908f685e091ea7aa6d7770476e120346f5847d6590dfe57af891f90b9a';
+    var ns='http://www.w3.org/2000/svg';
+    var items=[];
+    var listTitle='SHARED LIST';
+    var TOP=100;
+    var ROW=42;
+    var MAX=11;
+
+    function rid(){return Math.random().toString(36).slice(2,9)+Date.now().toString(36)}
+
+    function stat(ok){
+      document.getElementById('dot').setAttribute('fill',ok?'#3fb950':'#da3633');
+      document.getElementById('statusText').textContent=ok?'synced':'offline';
+      document.getElementById('statusText').setAttribute('fill',ok?'#3fb950':'#da3633');
+    }
+
+    function pull(){
+      try{
+        var x=new XMLHttpRequest();
+        x.open('GET',B+'/v/'+H,true);
+        x.onload=function(){
+          if(x.status===200){
+            var d=JSON.parse(x.responseText);
+            if(d&&d.val){
+              if(Array.isArray(d.val.items))items=d.val.items;
+              if(d.val.title){listTitle=d.val.title;document.getElementById('titleText').textContent=listTitle;}
+              draw();
+            }
+            stat(true);
+          }
+        };
+        x.onerror=function(){stat(false);};
+        x.send();
+      }catch(e){stat(false);}
+    }
+
+    function push(){
+      try{
+        var x=new XMLHttpRequest();
+        x.open('PUT',B+'/v',true);
+        x.setRequestHeader('Content-Type','application/json');
+        x.onload=function(){stat(true);};
+        x.onerror=function(){stat(false);};
+        x.send(JSON.stringify({key:K,val:{items:items,title:listTitle}}));
+      }catch(e){stat(false);}
+    }
+
+    function addItem(){
+      var t=prompt('Add item(s) — one per line:');
+      if(!t)return;
+      var lines=t.split(/\n/);
+      for(var i=0;i<lines.length;i++){
+        var l=lines[i].replace(/^\s+|\s+$/g,'');
+        if(l)items.unshift({id:rid(),text:l,done:false});
+      }
+      draw();push();
+    }
+
+    function toggle(id){
+      for(var i=0;i<items.length;i++)if(items[i].id===id){items[i].done=!items[i].done;break;}
+      draw();push();
+    }
+
+    function remove(id){
+      var n=[];
+      for(var i=0;i<items.length;i++)if(items[i].id!==id)n.push(items[i]);
+      items=n;
+      draw();push();
+    }
+
+    function clearDone(){
+      var n=[];
+      for(var i=0;i<items.length;i++)if(!items[i].done)n.push(items[i]);
+      items=n;
+      draw();push();
+    }
+
+    function rename(){
+      var t=prompt('List name:',listTitle);
+      if(t&&t.replace(/^\s+|\s+$/g,'')){
+        listTitle=t.replace(/^\s+|\s+$/g,'');
+        document.getElementById('titleText').textContent=listTitle;
+        push();
+      }
+    }
+
+    function draw(){
+      var g=document.getElementById('listGroup');
+      while(g.firstChild)g.removeChild(g.firstChild);
+
+      var undone=[];var done=[];
+      for(var i=0;i<items.length;i++){
+        if(items[i].done)done.push(items[i]);else undone.push(items[i]);
+      }
+      var sorted=undone.concat(done);
+      var dn=done.length;
+      document.getElementById('countText').textContent=items.length===0?'0 items':dn+'/'+items.length+' done';
+
+      if(sorted.length===0){
+        var et=document.createElementNS(ns,'text');
+        et.setAttribute('x','300');et.setAttribute('y','320');
+        et.setAttribute('font-family','monospace');et.setAttribute('font-size','13');
+        et.setAttribute('fill','#484f58');et.setAttribute('text-anchor','middle');
+        et.textContent='list is empty \u2014 tap + Add item';
+        g.appendChild(et);
+        return;
+      }
+
+      var show=sorted.length>MAX?sorted.slice(0,MAX):sorted;
+      for(var i=0;i<show.length;i++){
+        var it=show[i];
+        var y=TOP+i*ROW;
+
+        var bg=document.createElementNS(ns,'rect');
+        bg.setAttribute('x','16');bg.setAttribute('y',''+y);
+        bg.setAttribute('width','568');bg.setAttribute('height','36');
+        bg.setAttribute('rx','6');bg.setAttribute('fill','#161b22');bg.setAttribute('stroke','#21262d');
+        g.appendChild(bg);
+
+        var tap=document.createElementNS(ns,'rect');
+        tap.setAttribute('x','16');tap.setAttribute('y',''+y);
+        tap.setAttribute('width','50');tap.setAttribute('height','36');
+        tap.setAttribute('fill','transparent');tap.setAttribute('style','cursor:pointer');
+        tap.addEventListener('click',(function(id){return function(){toggle(id);};})(it.id));
+        g.appendChild(tap);
+
+        var cb=document.createElementNS(ns,'rect');
+        cb.setAttribute('x','26');cb.setAttribute('y',''+(y+8));
+        cb.setAttribute('width','20');cb.setAttribute('height','20');
+        cb.setAttribute('rx','4');
+        cb.setAttribute('fill',it.done?'#238636':'transparent');
+        cb.setAttribute('stroke',it.done?'#238636':'#484f58');
+        cb.setAttribute('stroke-width','2');cb.setAttribute('style','pointer-events:none');
+        g.appendChild(cb);
+
+        if(it.done){
+          var ck=document.createElementNS(ns,'path');
+          ck.setAttribute('d','M30 '+(y+19)+'l4 4 8-8');
+          ck.setAttribute('stroke','white');ck.setAttribute('stroke-width','2.5');
+          ck.setAttribute('fill','none');ck.setAttribute('stroke-linecap','round');
+          ck.setAttribute('stroke-linejoin','round');ck.setAttribute('style','pointer-events:none');
+          g.appendChild(ck);
+        }
+
+        var txt=document.createElementNS(ns,'text');
+        txt.setAttribute('x','58');txt.setAttribute('y',''+(y+24));
+        txt.setAttribute('font-family','monospace');txt.setAttribute('font-size','14');
+        txt.setAttribute('fill',it.done?'#484f58':'#e6edf3');
+        if(it.done)txt.setAttribute('text-decoration','line-through');
+        txt.setAttribute('style','pointer-events:none');
+        txt.textContent=it.text.length>50?it.text.slice(0,50)+'...':it.text;
+        g.appendChild(txt);
+
+        var xbg=document.createElementNS(ns,'rect');
+        xbg.setAttribute('x','546');xbg.setAttribute('y',''+y);
+        xbg.setAttribute('width','38');xbg.setAttribute('height','36');
+        xbg.setAttribute('fill','transparent');xbg.setAttribute('style','cursor:pointer');
+        xbg.addEventListener('click',(function(id){return function(){remove(id);};})(it.id));
+        g.appendChild(xbg);
+
+        var xt=document.createElementNS(ns,'text');
+        xt.setAttribute('x','565');xt.setAttribute('y',''+(y+24));
+        xt.setAttribute('font-family','monospace');xt.setAttribute('font-size','16');
+        xt.setAttribute('fill','#da3633');xt.setAttribute('text-anchor','middle');
+        xt.setAttribute('style','pointer-events:none');
+        xt.textContent='\u00d7';
+        g.appendChild(xt);
+      }
+
+      if(sorted.length>MAX){
+        var mt=document.createElementNS(ns,'text');
+        mt.setAttribute('x','300');mt.setAttribute('y',''+(TOP+MAX*ROW+24));
+        mt.setAttribute('font-family','monospace');mt.setAttribute('font-size','11');
+        mt.setAttribute('fill','#484f58');mt.setAttribute('text-anchor','middle');
+        mt.textContent='+ '+(sorted.length-MAX)+' more items';
+        g.appendChild(mt);
+      }
+    }
+
+    document.getElementById('btnAdd').addEventListener('click',addItem);
+    document.getElementById('btnClear').addEventListener('click',clearDone);
+    document.getElementById('btnRename').addEventListener('click',rename);
+    document.getElementById('titleText').addEventListener('click',rename);
+
+    pull();
+    setInterval(pull,2000);
+  ]]></script>
+</svg>
