@@ -1,0 +1,169 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,user-scalable=no">
+<title>Shared Shopping List</title>
+<style>
+  *{margin:0;padding:0;box-sizing:border-box}
+  html,body{height:100%;background:#0d1117;color:#e6edf3;
+    font-family:-apple-system,system-ui,BlinkMacSystemFont,sans-serif}
+  body{display:flex;flex-direction:column;max-width:600px;margin:0 auto}
+
+  header{padding:14px 16px;display:flex;align-items:center;gap:10px;border-bottom:1px solid #21262d}
+  header .dot{width:10px;height:10px;border-radius:50%;background:#3fb950;flex-shrink:0}
+  header .dot.off{background:#da3633}
+  #title{background:none;border:none;color:#58a6ff;font-weight:700;font-size:16px;
+    font-family:inherit;flex:1;min-width:0;outline:none;padding:2px 0}
+  #status{font-size:11px;color:#484f58;flex-shrink:0}
+
+  .add-row{display:flex;padding:10px 12px;gap:8px}
+  .add-row input{flex:1;padding:12px;background:#161b22;border:1.5px solid #21262d;
+    border-radius:10px;color:#e6edf3;font-size:16px;font-family:inherit;outline:none;
+    -webkit-appearance:none;appearance:none}
+  .add-row input:focus{border-color:#58a6ff}
+  .add-row button{padding:12px 20px;background:#238636;color:#fff;border:none;
+    border-radius:10px;font-size:16px;font-weight:600;font-family:inherit;cursor:pointer;
+    -webkit-tap-highlight-color:transparent}
+
+  .meta{padding:2px 16px 8px;font-size:12px;color:#484f58;display:flex;justify-content:space-between}
+  .meta button{background:none;border:none;color:#da3633;font-size:12px;cursor:pointer;
+    font-family:inherit;-webkit-tap-highlight-color:transparent}
+
+  #list{flex:1;overflow-y:auto;padding:0 12px 20px;-webkit-overflow-scrolling:touch}
+  .item{display:flex;align-items:center;gap:12px;padding:14px;background:#161b22;
+    border:1px solid #21262d;border-radius:10px;margin-bottom:6px;
+    -webkit-tap-highlight-color:transparent}
+  .item.done{opacity:.45}
+  .chk{width:28px;height:28px;border-radius:8px;border:2px solid #484f58;flex-shrink:0;
+    display:flex;align-items:center;justify-content:center;cursor:pointer}
+  .item.done .chk{background:#238636;border-color:#238636}
+  .chk svg{display:none}
+  .item.done .chk svg{display:block}
+  .txt{flex:1;font-size:16px;word-break:break-word;line-height:1.3}
+  .item.done .txt{text-decoration:line-through;color:#484f58}
+  .del{width:36px;height:36px;border-radius:50%;border:none;background:transparent;
+    color:#484f58;font-size:22px;cursor:pointer;display:flex;align-items:center;
+    justify-content:center;flex-shrink:0;-webkit-tap-highlight-color:transparent}
+
+  .empty{text-align:center;padding:60px 20px;color:#484f58;font-size:15px;line-height:1.6}
+  .foot{padding:10px 16px;text-align:center;font-size:10px;color:#30363d}
+</style>
+</head>
+<body>
+
+<header>
+  <div class="dot" id="dot"></div>
+  <input type="text" id="title" value="SHARED SHOPPING LIST">
+  <span id="status">...</span>
+</header>
+
+<div class="add-row">
+  <input type="text" id="newItem" placeholder="Add an item..." autocomplete="off" enterkeyhint="send">
+  <button id="btnAdd">Add</button>
+</div>
+
+<div class="meta">
+  <span id="count">0 items</span>
+  <button id="btnClear">clear done</button>
+</div>
+
+<div id="list"></div>
+<div class="foot">share this file &mdash; everyone sees the same list</div>
+
+<script>
+var B='https://statevector-693279698669.us-central1.run.app';
+var K='sv:shoplist:elan-2026-03-31-x7k2';
+var H='cc1e60908f685e091ea7aa6d7770476e120346f5847d6590dfe57af891f90b9a';
+var items=[];
+var titleLock=false;
+
+function ok(v){
+  document.getElementById('dot').className='dot'+(v?'':' off');
+  document.getElementById('status').textContent=v?'synced':'offline';
+}
+
+function rid(){return Math.random().toString(36).slice(2,9)+Date.now().toString(36)}
+
+function pull(){
+  fetch(B+'/v/'+H).then(function(r){return r.json()}).then(function(d){
+    if(d&&d.val){
+      if(Array.isArray(d.val.items))items=d.val.items;
+      if(d.val.title&&!titleLock)document.getElementById('title').value=d.val.title;
+      draw();
+    }
+    ok(true);
+  }).catch(function(){ok(false)});
+}
+
+function push(){
+  fetch(B+'/v',{method:'PUT',headers:{'Content-Type':'application/json'},
+    body:JSON.stringify({key:K,val:{items:items,title:document.getElementById('title').value}})
+  }).then(function(){ok(true)}).catch(function(){ok(false)});
+}
+
+function add(){
+  var inp=document.getElementById('newItem');
+  var t=inp.value.trim();
+  if(!t)return;
+  t.split(/\n/).forEach(function(line){
+    line=line.trim();
+    if(line)items.unshift({id:rid(),text:line,done:false});
+  });
+  inp.value='';
+  inp.blur();
+  draw();push();
+}
+
+function toggle(id){
+  for(var i=0;i<items.length;i++)if(items[i].id===id){items[i].done=!items[i].done;break}
+  draw();push();
+}
+
+function remove(id){
+  items=items.filter(function(x){return x.id!==id});
+  draw();push();
+}
+
+function esc(s){return s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;')}
+
+function draw(){
+  var el=document.getElementById('list');
+  var dn=items.filter(function(i){return i.done}).length;
+  document.getElementById('count').textContent=items.length===0?'0 items':dn+'/'+items.length+' done';
+  if(!items.length){el.innerHTML='<div class="empty">List is empty.<br>Add items above.</div>';return}
+  var s=items.filter(function(i){return!i.done}).concat(items.filter(function(i){return i.done}));
+  el.innerHTML=s.map(function(it){
+    return '<div class="item'+(it.done?' done':'')+'">'
+      +'<div class="chk" data-t="'+it.id+'"><svg width="16" height="16" viewBox="0 0 16 16" fill="none">'
+      +'<path d="M3 8L6.5 11.5L13 4.5" stroke="#fff" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/></svg></div>'
+      +'<span class="txt">'+esc(it.text)+'</span>'
+      +'<button class="del" data-d="'+it.id+'">&times;</button></div>';
+  }).join('');
+}
+
+document.getElementById('list').addEventListener('click',function(e){
+  var c=e.target.closest('[data-t]');
+  if(c){toggle(c.getAttribute('data-t'));return}
+  var d=e.target.closest('[data-d]');
+  if(d){remove(d.getAttribute('data-d'))}
+});
+
+document.getElementById('btnAdd').addEventListener('click',add);
+document.getElementById('newItem').addEventListener('keydown',function(e){
+  if(e.key==='Enter'){e.preventDefault();add()}
+});
+document.getElementById('btnClear').addEventListener('click',function(){
+  items=items.filter(function(i){return!i.done});draw();push();
+});
+
+var ti=document.getElementById('title');
+ti.addEventListener('focus',function(){titleLock=true});
+ti.addEventListener('blur',function(){titleLock=false;push()});
+ti.addEventListener('keydown',function(e){if(e.key==='Enter')ti.blur()});
+
+pull();
+setInterval(pull,2500);
+</script>
+</body>
+</html>
